@@ -281,18 +281,37 @@ async fn github_releases_latest(
     // validation passes (SAN check). DNS spoofs this to the bridge IP.
     let download_url = "https://unlocker.crosspointreader.com/firmware/firmware.bin".to_string();
 
+    // CrossInk's OTA filters assets by name: a build with `CROSSPOINT_FIRMWARE_VARIANT`
+    // set (e.g. tiny, xlarge, no_emoji) only accepts assets named `firmware-VARIANT.bin`
+    // or `firmware-VARIANT-*.bin`. The default build accepts `firmware.bin`. Advertise
+    // every known variant so a user who flashed any CrossInk variant build can update
+    // through us — they all download the same firmware bytes.
+    // See: https://github.com/uxjulia/CrossInk src/network/OtaUpdater.cpp
+    let asset_names = [
+        "firmware.bin",
+        "firmware-tiny.bin",
+        "firmware-xlarge.bin",
+        "firmware-no_emoji.bin",
+    ];
+    let assets: Vec<serde_json::Value> = asset_names
+        .iter()
+        .map(|name| {
+            serde_json::json!({
+                "name": name,
+                "browser_download_url": download_url,
+                "size": cfg.firmware_size,
+                "content_type": "application/octet-stream",
+            })
+        })
+        .collect();
+
     // Use a very high version so the device always considers it newer.
     // CrossPoint's version check uses sscanf("%d.%d.%d") so this parses
     // as 99.9.9 which is greater than any real version.
     Json(serde_json::json!({
         "tag_name": "99.9.9",
         "name": format!("CrossPoint {}", cfg.crosspoint_version),
-        "assets": [{
-            "name": "firmware.bin",
-            "browser_download_url": download_url,
-            "size": cfg.firmware_size,
-            "content_type": "application/octet-stream"
-        }]
+        "assets": assets,
     }))
 }
 
